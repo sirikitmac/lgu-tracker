@@ -48,7 +48,15 @@ test('a hanging database still settles by the deadline', async () => {
 test('fetchWithTimeout aborts a stalled request and keeps the caller signal', async () => {
   const hang: typeof fetch = (_input, init) =>
     new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)));
-  await assert.rejects(fetchWithTimeout(50, hang)('https://x'), (e: Error) => e.name === 'TimeoutError');
+  // AbortSignal.timeout() uses an unref'd timer and the hanging fetch holds nothing
+  // open, so keep the event loop alive until the timeout fires (otherwise node:test
+  // cancels this test and the rest of the file).
+  const keepAlive = setInterval(() => {}, 1_000);
+  try {
+    await assert.rejects(fetchWithTimeout(50, hang)('https://x'), (e: Error) => e.name === 'TimeoutError');
+  } finally {
+    clearInterval(keepAlive);
+  }
   const caller = new AbortController();
   const pending = fetchWithTimeout(10_000, hang)('https://x', { signal: caller.signal });
   caller.abort();
