@@ -368,15 +368,23 @@ test('daily limit falls back to the second model; both exhausted maps to "daily_
 });
 
 test('a slow primary times out per attempt and falls back; a slow last model is a timeout', async () => {
-  const { client } = fakeSupabase({});
-  await withFetch([hang, finalAnswer('From the fallback.')], async (calls) => {
-    assert.equal((await ask(cfg('t6-a', 't6-b'), client, { attemptTimeoutMs: 30 })).answer, 'From the fallback.');
-    assert.deepEqual(calls.map((c) => c.body.model), ['t6-a', 't6-b']);
-  });
-  await withFetch([hang], async () => {
-    const error = await ask(cfg('t6-c'), client, { signal: AbortSignal.timeout(50) }).catch((e) => e);
-    assert.equal(classifyAiError(error), 'timeout');
-  });
+  // AbortSignal.timeout() uses an unref'd timer, and the fake fetch that hangs holds
+  // nothing else open, so without this the event loop empties before the timeout
+  // fires and node:test cancels this test and every one after it.
+  const keepAlive = setInterval(() => {}, 1_000);
+  try {
+    const { client } = fakeSupabase({});
+    await withFetch([hang, finalAnswer('From the fallback.')], async (calls) => {
+      assert.equal((await ask(cfg('t6-a', 't6-b'), client, { attemptTimeoutMs: 30 })).answer, 'From the fallback.');
+      assert.deepEqual(calls.map((c) => c.body.model), ['t6-a', 't6-b']);
+    });
+    await withFetch([hang], async () => {
+      const error = await ask(cfg('t6-c'), client, { signal: AbortSignal.timeout(50) }).catch((e) => e);
+      assert.equal(classifyAiError(error), 'timeout');
+    });
+  } finally {
+    clearInterval(keepAlive);
+  }
 });
 
 test('a rejected key (401) maps to "auth", is not retried on the fallback, and does not leak the key', async () => {
