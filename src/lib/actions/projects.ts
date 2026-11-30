@@ -3,8 +3,9 @@
 import { revalidatePath } from 'next/cache';
 import { requireRole } from '@/lib/auth/authorize';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { toDbProjectStatus } from '@/lib/supabase/projectMapper';
-import type { LifecycleStageId, ProjectStatus } from '@/types/project';
+import { toDbProjectCategory, toDbProjectStatus } from '@/lib/supabase/projectMapper';
+import { generateReferenceCode, validateProjectForm, type ProjectFormValues, type ProjectWrite } from '@/lib/projects/form';
+import type { LifecycleStageId, ProjectCategory, ProjectStatus } from '@/types/project';
 import { type ActionResult, UUID_PATTERN, cleanText, toActionError } from './shared';
 
 /**
@@ -118,6 +119,93 @@ export async function submitConcern(
     }
 
     return { ok: true, data: { id: data.id as string } };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Adding and editing a project by hand
+// -----------------------------------------------------------------------------
+
+const EDIT_ROLES = ['super_admin', 'lgu_admin', 'planning_officer'] as const;
+
+function toProjectColumns(data: ProjectWrite) {
+  return {
+    ...data,
+    category: toDbProjectCategory(data.category as ProjectCategory),
+    status: toDbProjectStatus(data.status),
+  };
+}
+
+/**
+ * Adds a project. Only a title and a category are required; the rest is filled
+ * in later. A reference code is generated when none is given. New projects start
+ * as drafts unless the form says published, and the person who adds one owns it.
+ */
+export async function createProject(
+  input: ProjectFormValues,
+): Promise<ActionResult<{ id: string; referenceCode: string }>> {
+  try {
+    await requireRole(...EDIT_ROLES);
+    const parsed = validateProjectForm(input);
+    if (!parsed.ok) return { ok: false, error: Object.values(parsed.errors)[0] ?? 'Check the form and try again.' };
+
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) return { ok: false, error: 'The database is not connected right now.' };
+
+    const custom = parsed.data.reference_code;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const referenceCode = custom ?? generateReferenceCode();
+      const { data, error } = await supabase
+        .from('projects')
+        .insert({ ...toProjectColumns(parsed.data), reference_code: referenceCode })
+        .select('id, reference_code')
+        .single();
+      if (!error && data) {
+        revalidatePath('/dashboard', 'layout');
+        return { ok: true, data: { id: data.id as string, referenceCode: data.reference_code as string } };
+      }
+      if (error?.code === '23505') {
+        if (custom) return { ok: false, error: `The reference code ${custom} is already used by another project.` };
+        continue; // a generated code clashed: draw another
+      }
+      return toActionError(error);
+    }
+    return { ok: false, error: 'Could not generate a free reference code. Please try again.' };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+/** Saves the changes to a project the person is allowed to edit (the database decides which). */
+export async function updateProject(projectId: string, input: ProjectFormValues): Promise<ActionResult> {
+  try {
+    await requireRole(...EDIT_ROLES);
+    if (typeof projectId !== 'string' || !UUID_PATTERN.test(projectId)) return { ok: false, error: 'Invalid project id.' };
+    const parsed = validateProjectForm(input);
+    if (!parsed.ok) return { ok: false, error: Object.values(parsed.errors)[0] ?? 'Check the form and try again.' };
+
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) return { ok: false, error: 'The database is not connected right now.' };
+
+    const columns = toProjectColumns(parsed.data);
+    // Leaving the code empty while editing keeps the one it has.
+    const { reference_code: code, ...rest } = columns;
+    const { data, error } = await supabase
+      .from('projects')
+      .update(code ? { ...rest, reference_code: code } : rest)
+      .eq('id', projectId)
+      .select('id');
+    if (error) {
+      if (error.code === '23505') return { ok: false, error: 'That reference code is already used by another project.' };
+      return toActionError(error);
+    }
+    if (!data || data.length === 0) {
+      return { ok: false, error: 'You can only edit projects you created, are assigned to, or that nobody owns yet.' };
+    }
+    revalidatePath('/dashboard', 'layout');
+    return { ok: true, data: undefined };
   } catch (error) {
     return toActionError(error);
   }

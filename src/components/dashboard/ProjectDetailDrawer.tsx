@@ -11,19 +11,35 @@ import {
   Users,
   FileText,
   Image as ImageIcon,
+  Pencil,
 } from 'lucide-react';
 import { LGUProject } from '@/types/project';
 import { formatPHP, LIFECYCLE_STAGES } from '@/data/sampleProjects';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { ProjectDocuments } from '@/components/dashboard/ProjectDocuments';
 
 interface ProjectDetailDrawerProps {
   project: LGUProject | null;
   onClose: () => void;
+  /** Signed-in LGU staff: shown the documents kept on the project. */
+  staffUserId?: string | null;
+  /** May edit this project (the database still decides). */
+  onEdit?: () => void;
+  /** May add documents to this project. */
+  canUpload?: boolean;
+  isAdmin?: boolean;
 }
+
+/** Shown where a field was left empty to be filled in later. */
+const NOT_YET = 'Not yet added';
 
 export function ProjectDetailDrawer({
   project,
   onClose,
+  staffUserId = null,
+  onEdit,
+  canUpload = false,
+  isAdmin = false,
 }: ProjectDetailDrawerProps) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -84,6 +100,16 @@ export function ProjectDetailDrawer({
             </h2>
           </div>
 
+          <div className="flex items-center gap-1 shrink-0">
+          {onEdit && (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-lg text-sm font-semibold text-white bg-white/10 hover:bg-white/20 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#F59E0B]"
+            >
+              <Pencil className="w-4 h-4" aria-hidden="true" /> Edit
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -92,6 +118,7 @@ export function ProjectDetailDrawer({
           >
             <X className="w-5 h-5" />
           </button>
+          </div>
         </div>
 
         {/* Scrollable Content */}
@@ -145,8 +172,8 @@ export function ProjectDetailDrawer({
             <h3 className="text-xs font-semibold text-muted">
               Project Scope &amp; Technical Description
             </h3>
-            <p className="text-sm text-ink leading-relaxed">
-              {project.description}
+            <p className={`text-sm leading-relaxed ${project.description ? 'text-ink' : 'text-muted'}`}>
+              {project.description || NOT_YET}
             </p>
           </div>
 
@@ -154,7 +181,7 @@ export function ProjectDetailDrawer({
           <div className="bg-ground border border-line rounded-card p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-ink">
-                Budget Allocation &amp; Fund Utilization (Sample Data)
+                Budget Allocation &amp; Fund Utilization{project.visibility ? '' : ' (Sample Data)'}
               </h3>
               <span className="tabular-nums text-xs font-semibold text-[#0284C7]">
                 {utilizationPercent}% Disbursed
@@ -244,8 +271,8 @@ export function ProjectDetailDrawer({
                 <span className="block text-xs text-muted">
                   Implementing Office
                 </span>
-                <span className="font-medium text-ink">
-                  {project.implementingOffice}
+                <span className={`font-medium ${project.implementingOffice ? 'text-ink' : 'text-muted'}`}>
+                  {project.implementingOffice || NOT_YET}
                 </span>
               </div>
             </div>
@@ -256,11 +283,11 @@ export function ProjectDetailDrawer({
                 <span className="block text-xs text-muted">
                   Contractor / Procurement Mode
                 </span>
-                <span className="font-medium text-ink block">
-                  {project.contractorOrPartner}
+                <span className={`font-medium block ${project.contractorOrPartner ? 'text-ink' : 'text-muted'}`}>
+                  {project.contractorOrPartner || NOT_YET}
                 </span>
                 <span className="text-xs text-muted">
-                  {project.procurementMode}
+                  {project.procurementMode || 'Procurement mode not yet added'}
                 </span>
               </div>
             </div>
@@ -272,7 +299,7 @@ export function ProjectDetailDrawer({
                   Implementation Schedule
                 </span>
                 <span className="tabular-nums text-xs font-medium text-ink">
-                  {project.startDate} to {project.targetCompletionDate}
+                  {project.startDate || 'Start not set'} to {project.targetCompletionDate || 'target not set'}
                 </span>
                 <span className="block text-[11px] text-muted tabular-nums mt-0.5">
                   Last Verified: {project.lastUpdated}
@@ -286,8 +313,8 @@ export function ProjectDetailDrawer({
                 <span className="block text-xs text-muted">
                   Target Community Beneficiaries
                 </span>
-                <span className="font-medium text-ink">
-                  {project.beneficiaries}
+                <span className={`font-medium ${project.beneficiaries ? 'text-ink' : 'text-muted'}`}>
+                  {project.beneficiaries || NOT_YET}
                 </span>
               </div>
             </div>
@@ -333,13 +360,29 @@ export function ProjectDetailDrawer({
                 </li>
               ))}
             </ul>
+            {project.milestones.length === 0 && (
+              <p className="text-xs text-muted">No milestones added yet.</p>
+            )}
           </div>
+
+          {staffUserId && project.visibility && (
+            <ProjectDocuments
+              projectId={project.id}
+              userId={staffUserId}
+              canUpload={canUpload}
+              isAdmin={isAdmin}
+            />
+          )}
         </div>
 
         {/* Footer Actions */}
         <div className="px-5 sm:px-6 py-4 civic-glass-nav border-t border-line flex items-center justify-between gap-4">
           <span className="text-xs text-muted">
-            Sample LGU Record · CCC181 Prototype
+            {project.visibility === 'draft'
+              ? 'Draft · visible to LGU staff only'
+              : project.visibility === 'published'
+              ? 'Published record'
+              : 'Sample LGU Record · CCC181 Prototype'}
           </span>
           <button
             type="button"
