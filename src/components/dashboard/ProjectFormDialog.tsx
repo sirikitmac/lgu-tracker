@@ -13,6 +13,7 @@ import {
   type ProjectFormValues,
 } from '@/lib/projects/form';
 import { useToast } from '@/components/ui/Toast';
+import { PROJECT_REGIONS, regionOptionLabel } from '@/lib/projects/regions';
 
 const input =
   'w-full h-10 px-3 rounded-lg border border-line-strong bg-surface text-sm text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink aria-[invalid=true]:border-danger-ink';
@@ -68,12 +69,19 @@ export function ProjectFormDialog({
   mode,
   projectId,
   initial,
+  isAdmin = false,
+  ownRegion = null,
+  projectRegion = '',
   onClose,
   onSaved,
 }: {
   mode: 'create' | 'edit';
   projectId?: string;
   initial?: ProjectFormValues;
+  /** Administrators choose the project's region; everyone else's is their own and not editable here. */
+  isAdmin?: boolean;
+  ownRegion?: string | null;
+  projectRegion?: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -83,6 +91,7 @@ export function ProjectFormDialog({
   const [errors, setErrors] = useState<ProjectFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [region, setRegion] = useState(projectRegion);
   const firstRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -118,7 +127,10 @@ export function ProjectFormDialog({
       return;
     }
     setSaving(true);
-    const result = mode === 'edit' && projectId ? await updateProject(projectId, values) : await createProject(values);
+    const result =
+      mode === 'edit' && projectId
+        ? await updateProject(projectId, values, isAdmin ? region : undefined)
+        : await createProject(values, isAdmin ? region : undefined);
     setSaving(false);
     if (!result.ok) {
       setFormError(result.error);
@@ -197,6 +209,21 @@ export function ProjectFormDialog({
           </Section>
 
           <Section title="Where">
+            {isAdmin ? (
+              <Field label="Region" hint="Government Employees in this region can edit the project." className="sm:col-span-2">
+                {(a) => (
+                  <select id={a.id} aria-describedby={a.describedBy} className={input} value={region} onChange={(e) => setRegion(e.target.value)}>
+                    <option value="">No region (administrators only)</option>
+                    {PROJECT_REGIONS.map((r) => <option key={r} value={r}>{regionOptionLabel(r)}</option>)}
+                  </select>
+                )}
+              </Field>
+            ) : (
+              <p className="sm:col-span-2 text-[13px] text-muted">
+                Region: <span className="font-semibold text-ink">{(mode === 'edit' ? projectRegion : ownRegion) || 'Not set'}</span>
+                {' '}· set from your account, only an administrator can change it.
+              </p>
+            )}
             <Field label="Barangay" error={errors.barangay}>
               {(a) => <input id={a.id} aria-invalid={a.invalid} className={input} placeholder="e.g. Tubod" {...bind('barangay')} />}
             </Field>

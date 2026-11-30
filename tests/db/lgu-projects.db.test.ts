@@ -4,11 +4,13 @@ import type { PGlite } from '@electric-sql/pglite';
 import { USERS, as, createTestDb } from './pglite';
 
 /**
- * Migration 20261130000200: which projects a Government Employee may edit, and
- * project documents. Local PGlite with a small Storage stand-in; never the hosted project.
+ * Migrations 20261130000200 and 20261130000300: which projects a Government Employee
+ * may edit (their region), and project documents. Local PGlite with a small Storage stand-in; never the hosted project.
  */
 
-const PLANNER_B = '88888888-8888-8888-8888-888888888888';
+const PLANNER_B = '88888888-8888-8888-8888-888888888888'; // Region VII
+const PLANNER_C = '99999999-9999-9999-9999-999999999999'; // Region X, like USERS.planner
+const PLANNER_NONE = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'; // no region assigned yet
 let db: PGlite;
 let own = '';
 let legacy = '';
@@ -19,15 +21,19 @@ const docPath = (project: string, by: string, name = 'permit.pdf') => `projects/
 before(async () => {
   db = await createTestDb();
   await db.exec(`
-    insert into auth.users (id, email) values ('${PLANNER_B}', 'planner-b@test.local');
-    update public.profiles set role = 'planning_officer' where id = '${PLANNER_B}';
+    insert into auth.users (id, email) values
+      ('${PLANNER_B}', 'planner-b@test.local'), ('${PLANNER_C}', 'planner-c@test.local'), ('${PLANNER_NONE}', 'planner-none@test.local');
+    update public.profiles set role = 'planning_officer' where id in ('${PLANNER_B}', '${PLANNER_C}', '${PLANNER_NONE}');
+    update public.profiles set region = 'Region X' where id in ('${USERS.planner}', '${PLANNER_C}');
+    update public.profiles set region = 'Region VII' where id = '${PLANNER_B}';
     insert into public.projects (reference_code, title, category, barangay)
       values ('LEGACY-1', 'Imported road project', 'infrastructure_public_works', 'Tubod');`);
   legacy = (await db.query<{ id: string }>(`select id from public.projects where reference_code = 'LEGACY-1'`)).rows[0].id;
-  // Only the required fields: everything else is filled in later.
+  // Only the required fields: everything else is filled in later. The client even
+  // tries to claim another region; the database uses the creator's.
   const res = await as<{ id: string }>(db, 'authenticated', USERS.planner,
-    `insert into public.projects (reference_code, title, category, barangay)
-     values ('BP-NEW-1', 'Barangay hall repair', 'infrastructure_public_works', 'Unspecified') returning id`);
+    `insert into public.projects (reference_code, title, category, barangay, region)
+     values ('BP-NEW-1', 'Barangay hall repair', 'infrastructure_public_works', 'Unspecified', 'Region VII') returning id`);
   assert.equal(res.error, undefined, String(res.error));
   own = res.rows[0].id;
 });
@@ -35,21 +41,27 @@ before(async () => {
 const rename = (who: string, id: string, title: string) =>
   as<{ id: string }>(db, 'authenticated', who, `update public.projects set title = $2 where id = $1 returning id`, [id, title]);
 
-test('a project added by hand needs only a title, a category and a place', async () => {
-  const p = (await db.query<{ created_by: string; status: string; visibility: string; allocated_budget: string }>(
-    `select created_by, status, visibility, allocated_budget from public.projects where id = '${own}'`)).rows[0];
+test('a project added by hand needs only a title and a category, and takes the creator\'s region', async () => {
+  const p = (await db.query<{ created_by: string; status: string; visibility: string; allocated_budget: string; region: string }>(
+    `select created_by, status, visibility, allocated_budget, region from public.projects where id = '${own}'`)).rows[0];
   assert.equal(p.created_by, USERS.planner);
+  assert.equal(p.region, 'Region X');
   assert.equal(p.status, 'planned');
   assert.equal(p.visibility, 'draft');
   assert.equal(Number(p.allocated_budget), 0);
 });
 
-test('a Government Employee edits their own project, and an admin edits any', async () => {
+test('a Government Employee edits projects in their region, and an admin edits any', async () => {
   assert.equal((await rename(USERS.planner, own, 'Barangay hall repair, phase 1')).rows?.length, 1);
   assert.equal((await rename(USERS.admin, own, 'Barangay hall repair')).rows?.length, 1);
 });
 
-test('LGU-005: another Government Employee cannot edit a project someone else created', async () => {
+test('LGU-004: a colleague in the same region can edit a project someone else added', async () => {
+  assert.equal((await rename(PLANNER_C, own, 'Barangay hall repair (updated)')).rows?.length, 1);
+  assert.equal((await rename(USERS.planner, own, 'Barangay hall repair')).rows?.length, 1);
+});
+
+test('LGU-005: a Government Employee from another region cannot edit the project', async () => {
   const r = await rename(PLANNER_B, own, 'Hijacked');
   assert.equal(r.rows?.length ?? 0, 0);
   assert.equal((await db.query<{ title: string }>(`select title from public.projects where id = '${own}'`)).rows[0].title, 'Barangay hall repair');
@@ -58,9 +70,28 @@ test('LGU-005: another Government Employee cannot edit a project someone else cr
   assert.equal(s.error?.code, '42501');
 });
 
-test('a project nobody owns yet (imported) can still be edited by any Government Employee', async () => {
-  assert.equal((await rename(PLANNER_B, legacy, 'Imported road project (checked)')).rows?.length, 1);
-  assert.equal((await rename(USERS.planner, legacy, 'Imported road project')).rows?.length, 1);
+test('a project with no region (older import) is for administrators only', async () => {
+  assert.equal((await rename(USERS.planner, legacy, 'x')).rows?.length ?? 0, 0);
+  assert.equal((await rename(PLANNER_B, legacy, 'x')).rows?.length ?? 0, 0);
+  assert.equal((await rename(USERS.admin, legacy, 'Imported road project')).rows?.length, 1);
+});
+
+test('a Government Employee with no region assigned yet cannot add projects', async () => {
+  const r = await as(db, 'authenticated', PLANNER_NONE,
+    `insert into public.projects (reference_code, title, category, barangay) values ('BP-NONE', 'No region', 'infrastructure_public_works', 'x')`);
+  assert.equal(r.error?.code, '42501');
+});
+
+test('only an administrator sets a region, on an account or on a project, and only a real one', async () => {
+  const own_ = await as(db, 'authenticated', USERS.planner, `update public.profiles set region = 'Region VII' where id = $1`, [USERS.planner]);
+  assert.equal(own_.error?.code, '42501');
+  const move = await as(db, 'authenticated', USERS.planner, `update public.projects set region = 'Region VII' where id = $1`, [own]);
+  assert.equal(move.error?.code, '42501');
+  const set = await as(db, 'authenticated', USERS.admin, `update public.profiles set region = 'Region XI' where id = $1 returning id`, [PLANNER_NONE]);
+  assert.equal(set.rows?.length, 1, String(set.error));
+  assert.equal((await as(db, 'authenticated', USERS.admin, `update public.profiles set region = 'Region 99' where id = $1`, [PLANNER_NONE])).error?.code, '23514');
+  assert.equal((await as(db, 'authenticated', USERS.admin, `update public.projects set region = 'Region VII' where id = $1 returning id`, [legacy])).rows?.length, 1);
+  await db.exec(`update public.profiles set region = null where id = '${PLANNER_NONE}'; update public.projects set region = null where id = '${legacy}'`);
 });
 
 test('citizens cannot edit any project', async () => {

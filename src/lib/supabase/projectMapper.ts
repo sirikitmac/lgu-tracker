@@ -55,6 +55,7 @@ export interface ProjectRow {
   image_caption: string | null;
   visibility?: 'draft' | 'published';
   created_by?: string | null;
+  region?: string | null;
   updated_at: string;
   project_milestones?: ProjectMilestoneRow[] | null;
 }
@@ -96,7 +97,7 @@ export const PROJECT_SELECT = `
   barangay, municipality, latitude, longitude, implementing_office,
   contractor_or_partner, procurement_mode, allocated_budget, disbursed_budget,
   progress_percentage, start_date, target_completion_date, beneficiaries,
-  image_url, image_caption, visibility, created_by, updated_at,
+  image_url, image_caption, visibility, created_by, region, updated_at,
   project_milestones ( id, project_id, title, target_date, sort_order,
                        is_completed, completed_at, verified_by_name )
 `;
@@ -132,6 +133,7 @@ export function mapProjectRow(row: ProjectRow): LGUProject {
     imageCaption: row.image_caption ?? undefined,
     visibility: row.visibility,
     createdBy: row.created_by ?? null,
+    region: row.region ?? null,
     milestones: milestones.map((m) => ({
       id: m.id,
       title: m.title,

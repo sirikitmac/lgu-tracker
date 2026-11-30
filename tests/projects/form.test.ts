@@ -99,3 +99,21 @@ test('documents: names and paths are safe and match the storage policy shape', (
   assert.equal(formatFileSize(512), '512 B');
   assert.equal(formatFileSize(2 * 1024 * 1024), '2.0 MB');
 });
+
+import { PROJECT_REGIONS, canEditInRegion, isProjectRegion } from '@/lib/projects/regions';
+import { COLORED_REGIONS, regionInfo } from '@/lib/regionPalette';
+
+test('regions: the list is the map\'s list, and edit rights follow the region', () => {
+  assert.equal(PROJECT_REGIONS.length, 18);
+  for (const r of COLORED_REGIONS) assert.ok(PROJECT_REGIONS.includes(r), `${r} is on the map but not in the list`);
+  for (const r of PROJECT_REGIONS) assert.notEqual(regionInfo(r).name, 'Region not reported');
+  assert.ok(isProjectRegion('Region X'));
+  assert.ok(!isProjectRegion('Region 99'));
+  assert.ok(!isProjectRegion(''));
+  const planner = { role: 'planning_officer', region: 'Region X' };
+  assert.equal(canEditInRegion(planner, 'Region X'), true);
+  assert.equal(canEditInRegion(planner, 'Region VII'), false);
+  assert.equal(canEditInRegion(planner, null), false);
+  assert.equal(canEditInRegion({ role: 'planning_officer', region: null }, 'Region X'), false);
+  assert.equal(canEditInRegion({ role: 'lgu_admin', region: null }, null), true);
+});
