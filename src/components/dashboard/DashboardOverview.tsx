@@ -2,7 +2,7 @@
 
 import React, { Suspense, useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Plus } from 'lucide-react';
 import {
   LGUProject,
   ProjectCategory,
@@ -26,6 +26,10 @@ import { ProjectTable } from '@/components/dashboard/ProjectTable';
 import { ProjectCardGrid } from '@/components/dashboard/ProjectCardGrid';
 import { ProjectDetailDrawer } from '@/components/dashboard/ProjectDetailDrawer';
 import { Skeleton } from '@/components/ui/StateViews';
+import { ProjectFormDialog } from '@/components/dashboard/ProjectFormDialog';
+import { useCurrentProfile } from '@/lib/auth/CurrentProfileContext';
+import { canEditProjects, isAdminRole } from '@/lib/auth/roles';
+import { projectToFormValues } from '@/lib/projects/form';
 
 /** The KPI row and project cards' shapes while records load, so the page does not jump when they arrive. */
 function WorkspaceSkeleton() {
@@ -101,16 +105,23 @@ function DashboardContent() {
   const [isSampleData, setIsSampleData] = useState(false);
   const [isLoadingData, setIsLoadingData] = useState(true);
   const [dataError, setDataError] = useState<string | undefined>(undefined);
+  // Adding and editing projects by hand (LGU staff). `reload` refetches the list after a save.
+  const profile = useCurrentProfile();
+  const mayEditProjects = profile !== null && canEditProjects(profile.role);
+  const [formState, setFormState] = useState<{ mode: 'create' } | { mode: 'edit'; project: LGUProject } | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let active = true;
-    setIsLoadingData(true);
+    if (reload === 0) setIsLoadingData(true);
     fetchLGUProjects()
       .then((result) => {
         if (!active) return;
         setProjects(result.projects);
         setIsSampleData(result.isSampleData);
         setDataError(result.errorMessage);
+        // Keep the open drawer showing the saved version of its project.
+        setSelectedProject((current) => (current ? result.projects.find((p) => p.id === current.id) ?? current : current));
       })
       .finally(() => {
         if (active) setIsLoadingData(false);
@@ -118,7 +129,13 @@ function DashboardContent() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reload]);
+
+  /** The database is the authority; this only hides Edit on a project another staff member created. */
+  const canEditProject = (project: LGUProject) =>
+    mayEditProjects &&
+    project.visibility !== undefined &&
+    (isAdminRole(profile!.role) || project.createdBy == null || project.createdBy === profile!.id);
 
   useEffect(() => {
     if (initialModeParam === 'public') {
@@ -292,6 +309,15 @@ function DashboardContent() {
                 {currentMeta.description}
               </p>
             </div>
+            {mayEditProjects && !isPublicMode && !isSampleData && (
+              <button
+                type="button"
+                onClick={() => setFormState({ mode: 'create' })}
+                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-full bg-ink text-on-ink text-sm font-semibold hover:bg-ink-soft transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" /> Add project
+              </button>
+            )}
           </div>
 
           {/* Live-Data Disclosure: never blend sample/demo data in silently */}
@@ -432,7 +458,28 @@ function DashboardContent() {
       <ProjectDetailDrawer
         project={selectedProject}
         onClose={() => setSelectedProject(null)}
+        staffUserId={profile?.id ?? null}
+        onEdit={
+          selectedProject && canEditProject(selectedProject)
+            ? () => setFormState({ mode: 'edit', project: selectedProject })
+            : undefined
+        }
+        canUpload={selectedProject ? canEditProject(selectedProject) : false}
+        isAdmin={profile !== null && isAdminRole(profile.role)}
       />
+
+      {formState && (
+        <ProjectFormDialog
+          mode={formState.mode}
+          projectId={formState.mode === 'edit' ? formState.project.id : undefined}
+          initial={formState.mode === 'edit' ? projectToFormValues(formState.project) : undefined}
+          onClose={() => setFormState(null)}
+          onSaved={() => {
+            setFormState(null);
+            setReload((n) => n + 1);
+          }}
+        />
+      )}
     </div>
   );
 }

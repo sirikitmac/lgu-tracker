@@ -48,6 +48,15 @@ export const REPORT_HANDLER_ROLES: readonly AppRole[] = [
 ];
 
 export const canReviewReports = (role: AppRole) => REPORT_HANDLER_ROLES.includes(role);
+/**
+ * Roles that can add and edit projects by hand. The database allows the same
+ * and also decides WHICH projects: a Government Employee edits the ones they
+ * created, are assigned to, or that nobody owns yet; an Admin edits any
+ * (private.can_manage_project).
+ */
+export const PROJECT_EDITOR_ROLES: readonly AppRole[] = ['super_admin', 'lgu_admin', 'planning_officer'];
+export const canEditProjects = (role: AppRole) => PROJECT_EDITOR_ROLES.includes(role);
+
 export const canManageUsers = (role: AppRole) => ADMIN_ROLES.includes(role);
 export const isStaffRole = (role: AppRole) => STAFF_ROLES.includes(role);
 export const isAdminRole = (role: AppRole) => ADMIN_ROLES.includes(role);

@@ -62,6 +62,9 @@ export interface LGUProject {
   imageUrl?: string;
   imageCaption?: string;
   milestones: ProjectMilestone[];
+  /** Live records only: who can see it ('draft' = staff only) and who added it (null for imported records). */
+  visibility?: 'draft' | 'published';
+  createdBy?: string | null;
 }
 
 export interface SummaryMetrics {
