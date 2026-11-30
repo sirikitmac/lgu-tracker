@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start -p 3000 -H 0.0.0.0",
     "clean": "rm -rf .next dist",
-    "lint": "tsc --noEmit",
+    "lint": "next typegen && tsc --noEmit",
     "dpwh:iligan-export": "tsx --conditions=react-server scripts/dpwh-iligan-export.ts",
     "dpwh:sync": "tsx --conditions=react-server --max-old-space-size=4096 scripts/dpwh-sync.ts",
     "test": "tsx --conditions=react-server --test \"tests/dpwh/*.test.ts\" \"tests/bettergov/*.test.ts\" \"tests/bp/*.test.ts\" \"tests/subaybayan/*.test.ts\" \"tests/reports/*.test.ts\" \"tests/auth/*.test.ts\" \"tests/notifications/*.test.ts\" \"tests/community/*.test.ts\" \"tests/reviews/*.test.ts\" \"tests/sources/*.test.ts\" \"tests/projects/*.test.ts\"",
