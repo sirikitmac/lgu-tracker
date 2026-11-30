@@ -5,6 +5,7 @@ import { requireRole } from '@/lib/auth/authorize';
 import { assignableRoles } from '@/lib/auth/roles';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { ADMIN_ROLES, type AppRole } from '@/types/auth';
+import { isProjectRegion } from '@/lib/projects/regions';
 import { type ActionResult, UUID_PATTERN, toActionError } from './shared';
 
 const ALL_ROLES: readonly AppRole[] = [
@@ -41,6 +42,31 @@ export async function decideRole(userId: string, decision: 'approve' | 'decline'
     if (!supabase) return { ok: false, error: 'Roles are not available right now.' };
 
     const { data, error } = await supabase.from('profiles').update(patch).eq('id', userId).select('id');
+    if (error) return toActionError(error);
+    if (!data || data.length === 0) return { ok: false, error: 'That account could not be updated.' };
+
+    revalidatePath('/users');
+    return { ok: true, data: undefined };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+/**
+ * Sets the region a staff account works in (empty clears it). A Government
+ * Employee edits the projects in their region. The database only lets an
+ * administrator change this column.
+ */
+export async function setUserRegion(userId: string, region: string): Promise<ActionResult> {
+  try {
+    await requireRole(...ADMIN_ROLES);
+    if (!UUID_PATTERN.test(userId)) return { ok: false, error: 'That account does not exist.' };
+    if (region !== '' && !isProjectRegion(region)) return { ok: false, error: 'Choose a region from the list.' };
+
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) return { ok: false, error: 'Regions are not available right now.' };
+
+    const { data, error } = await supabase.from('profiles').update({ region: region || null }).eq('id', userId).select('id');
     if (error) return toActionError(error);
     if (!data || data.length === 0) return { ok: false, error: 'That account could not be updated.' };
 

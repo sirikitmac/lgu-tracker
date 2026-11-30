@@ -23,7 +23,7 @@ export default async function UsersPage() {
   const { data, error } = supabase
     ? await supabase
         .from('profiles')
-        .select('id, full_name, role, requested_role, account_type, claimed_organization, position_title, created_at, is_active')
+        .select('id, full_name, role, requested_role, account_type, claimed_organization, position_title, region, created_at, is_active')
         .eq('is_active', true)
         .order('created_at', { ascending: false })
         .limit(500)
@@ -41,6 +41,7 @@ export default async function UsersPage() {
         accountType: isAccountType(row.account_type) ? row.account_type : DEFAULT_ACCOUNT_TYPE,
         organization: (row.claimed_organization as string | null) ?? null,
         position: (row.position_title as string | null) ?? null,
+        region: (row.region as string | null) ?? null,
         createdAt: row.created_at as string,
       },
     ];

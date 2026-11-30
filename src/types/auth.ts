@@ -74,6 +74,8 @@ export interface CurrentProfile {
   /** An administrator's own pill (label and colour), or null. */
   badgeLabel: string | null;
   badgeColor: string | null;
+  /** The region a Government Employee works in (set by an administrator), or null. */
+  region: string | null;
 }
 
 /**

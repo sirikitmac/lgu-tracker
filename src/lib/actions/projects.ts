@@ -5,6 +5,8 @@ import { requireRole } from '@/lib/auth/authorize';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { toDbProjectCategory, toDbProjectStatus } from '@/lib/supabase/projectMapper';
 import { generateReferenceCode, validateProjectForm, type ProjectFormValues, type ProjectWrite } from '@/lib/projects/form';
+import { isProjectRegion } from '@/lib/projects/regions';
+import { isAdminRole } from '@/lib/auth/roles';
 import type { LifecycleStageId, ProjectCategory, ProjectStatus } from '@/types/project';
 import { type ActionResult, UUID_PATTERN, cleanText, toActionError } from './shared';
 
@@ -145,9 +147,16 @@ function toProjectColumns(data: ProjectWrite) {
  */
 export async function createProject(
   input: ProjectFormValues,
+  region?: string,
 ): Promise<ActionResult<{ id: string; referenceCode: string }>> {
   try {
-    await requireRole(...EDIT_ROLES);
+    const actor = await requireRole(...EDIT_ROLES);
+    // A Government Employee's project takes their own region (the database stamps it).
+    // Administrators may pick one; the account has to have one to add projects.
+    if (!isAdminRole(actor.role) && !actor.region) {
+      return { ok: false, error: 'Your account has no region yet. Ask an administrator to assign one before adding projects.' };
+    }
+    if (region && !isProjectRegion(region)) return { ok: false, error: 'Choose a region from the list.' };
     const parsed = validateProjectForm(input);
     if (!parsed.ok) return { ok: false, error: Object.values(parsed.errors)[0] ?? 'Check the form and try again.' };
 
@@ -159,7 +168,7 @@ export async function createProject(
       const referenceCode = custom ?? generateReferenceCode();
       const { data, error } = await supabase
         .from('projects')
-        .insert({ ...toProjectColumns(parsed.data), reference_code: referenceCode })
+        .insert({ ...toProjectColumns(parsed.data), reference_code: referenceCode, ...(isAdminRole(actor.role) && region ? { region } : {}) })
         .select('id, reference_code')
         .single();
       if (!error && data) {
@@ -179,9 +188,10 @@ export async function createProject(
 }
 
 /** Saves the changes to a project the person is allowed to edit (the database decides which). */
-export async function updateProject(projectId: string, input: ProjectFormValues): Promise<ActionResult> {
+export async function updateProject(projectId: string, input: ProjectFormValues, region?: string | null): Promise<ActionResult> {
   try {
-    await requireRole(...EDIT_ROLES);
+    const actor = await requireRole(...EDIT_ROLES);
+    if (region && !isProjectRegion(region)) return { ok: false, error: 'Choose a region from the list.' };
     if (typeof projectId !== 'string' || !UUID_PATTERN.test(projectId)) return { ok: false, error: 'Invalid project id.' };
     const parsed = validateProjectForm(input);
     if (!parsed.ok) return { ok: false, error: Object.values(parsed.errors)[0] ?? 'Check the form and try again.' };
@@ -194,7 +204,7 @@ export async function updateProject(projectId: string, input: ProjectFormValues)
     const { reference_code: code, ...rest } = columns;
     const { data, error } = await supabase
       .from('projects')
-      .update(code ? { ...rest, reference_code: code } : rest)
+      .update({ ...(code ? { ...rest, reference_code: code } : rest), ...(isAdminRole(actor.role) && region !== undefined ? { region: region || null } : {}) })
       .eq('id', projectId)
       .select('id');
     if (error) {
@@ -202,7 +212,7 @@ export async function updateProject(projectId: string, input: ProjectFormValues)
       return toActionError(error);
     }
     if (!data || data.length === 0) {
-      return { ok: false, error: 'You can only edit projects you created, are assigned to, or that nobody owns yet.' };
+      return { ok: false, error: 'You can only edit projects in your own region (or ones you are assigned to).' };
     }
     revalidatePath('/dashboard', 'layout');
     return { ok: true, data: undefined };

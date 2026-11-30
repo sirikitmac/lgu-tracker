@@ -65,6 +65,8 @@ export interface LGUProject {
   /** Live records only: who can see it ('draft' = staff only) and who added it (null for imported records). */
   visibility?: 'draft' | 'published';
   createdBy?: string | null;
+  /** The region the project sits in; only an administrator or the creator's region sets it. */
+  region?: string | null;
 }
 
 export interface SummaryMetrics {

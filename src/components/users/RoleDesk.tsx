@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { ShieldCheck } from 'lucide-react';
 import { EmptyState } from '@/components/ui/StateViews';
 import { useToast } from '@/components/ui/Toast';
-import { decideRole } from '@/lib/actions/users';
+import { decideRole, setUserRegion } from '@/lib/actions/users';
+import { PROJECT_REGIONS, regionOptionLabel } from '@/lib/projects/regions';
 import { ROLE_BLURB, ROLE_LABEL, assignableRoles, canChangeRoleOf } from '@/lib/auth/roles';
 import { stampLabel } from '@/lib/notifications/time';
 import type { AccountType, AppRole } from '@/types/auth';
@@ -18,8 +19,13 @@ export interface Person {
   accountType: AccountType;
   organization: string | null;
   position: string | null;
+  /** The region a Government Employee works in; null until an administrator sets it. */
+  region: string | null;
   createdAt: string;
 }
+
+/** Roles whose project editing follows the account's region. */
+const REGION_ROLES: readonly AppRole[] = ['planning_officer', 'budget_officer', 'bac_member'];
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink';
 const select = `h-10 w-full min-w-0 cursor-pointer rounded-xl border border-line-strong bg-surface px-3 text-sm text-ink focus:border-accent-ink focus:bg-surface ${focusRing}`;
@@ -141,7 +147,46 @@ function MemberRow({ person, actor }: { person: Person; actor: AppRole }) {
         <p className="text-sm text-subtle"><span className="font-medium text-ink">{ROLE_LABEL[person.role]}</span> · only a Super Administrator can change this</p>
       )}
       {error && <p role="alert" className="w-full rounded-xl border border-danger-line bg-danger-soft px-3.5 py-2 text-[13px] text-danger-ink">{error}</p>}
+      {REGION_ROLES.includes(person.role) && <RegionControl person={person} />}
     </li>
+  );
+}
+
+/** Which region this Government Employee works in: they edit the projects there. */
+function RegionControl({ person }: { person: Person }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [busy, startTransition] = useTransition();
+  const [value, setValue] = useState(person.region ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const save = () => {
+    setError(null);
+    startTransition(async () => {
+      const res = await setUserRegion(person.id, value);
+      if (!res.ok) return setError(res.error);
+      toast({ tone: 'success', title: value ? `Region set to ${value}` : 'Region cleared' });
+      router.refresh();
+    });
+  };
+  return (
+    <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-3">
+      <label htmlFor={`region-${person.id}`} className="text-[13px] font-medium text-subtle sm:w-40">
+        Region they edit projects in
+      </label>
+      <select id={`region-${person.id}`} value={value} onChange={(e) => setValue(e.target.value)} className={`${select} sm:w-72`}>
+        <option value="">No region yet (cannot add or edit)</option>
+        {PROJECT_REGIONS.map((r) => <option key={r} value={r}>{regionOptionLabel(r)}</option>)}
+      </select>
+      <button
+        type="button"
+        disabled={busy || value === (person.region ?? '')}
+        onClick={save}
+        className={`inline-flex h-10 cursor-pointer items-center rounded-full border border-line-strong bg-surface px-4 text-[13.5px] font-semibold text-ink transition-colors hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-45 ${focusRing}`}
+      >
+        Save region
+      </button>
+      {error && <p role="alert" className="w-full rounded-xl border border-danger-line bg-danger-soft px-3.5 py-2 text-[13px] text-danger-ink">{error}</p>}
+    </div>
   );
 }
 

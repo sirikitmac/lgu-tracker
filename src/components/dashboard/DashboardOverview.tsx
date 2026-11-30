@@ -29,6 +29,7 @@ import { Skeleton } from '@/components/ui/StateViews';
 import { ProjectFormDialog } from '@/components/dashboard/ProjectFormDialog';
 import { useCurrentProfile } from '@/lib/auth/CurrentProfileContext';
 import { canEditProjects, isAdminRole } from '@/lib/auth/roles';
+import { canEditInRegion } from '@/lib/projects/regions';
 import { projectToFormValues } from '@/lib/projects/form';
 
 /** The KPI row and project cards' shapes while records load, so the page does not jump when they arrive. */
@@ -131,11 +132,9 @@ function DashboardContent() {
     };
   }, [reload]);
 
-  /** The database is the authority; this only hides Edit on a project another staff member created. */
+  /** The database is the authority; this only hides Edit on projects outside the person's region. */
   const canEditProject = (project: LGUProject) =>
-    mayEditProjects &&
-    project.visibility !== undefined &&
-    (isAdminRole(profile!.role) || project.createdBy == null || project.createdBy === profile!.id);
+    mayEditProjects && project.visibility !== undefined && canEditInRegion(profile!, project.region);
 
   useEffect(() => {
     if (initialModeParam === 'public') {
@@ -309,7 +308,12 @@ function DashboardContent() {
                 {currentMeta.description}
               </p>
             </div>
-            {mayEditProjects && !isPublicMode && !isSampleData && (
+            {mayEditProjects && !isPublicMode && !isSampleData && !isAdminRole(profile!.role) && !profile!.region && (
+              <p role="note" className="max-w-xs rounded-xl border border-line bg-sunken px-3.5 py-2.5 text-[13px] leading-snug text-muted shrink-0">
+                Your account has no region yet. Ask an administrator to assign one, then you can add and edit projects in it.
+              </p>
+            )}
+            {mayEditProjects && !isPublicMode && !isSampleData && (isAdminRole(profile!.role) || profile!.region) && (
               <button
                 type="button"
                 onClick={() => setFormState({ mode: 'create' })}
@@ -473,6 +477,9 @@ function DashboardContent() {
           mode={formState.mode}
           projectId={formState.mode === 'edit' ? formState.project.id : undefined}
           initial={formState.mode === 'edit' ? projectToFormValues(formState.project) : undefined}
+          isAdmin={isAdminRole(profile!.role)}
+          ownRegion={profile!.region}
+          projectRegion={formState.mode === 'edit' ? formState.project.region ?? '' : ''}
           onClose={() => setFormState(null)}
           onSaved={() => {
             setFormState(null);
