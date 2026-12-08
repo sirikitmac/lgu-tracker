@@ -2,9 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Menu, Globe, ShieldCheck, LogOut } from 'lucide-react';
+import { Menu, Globe, ShieldCheck } from 'lucide-react';
 import { useCurrentProfile } from '@/lib/auth/CurrentProfileContext';
-import { signOutAction } from '@/lib/actions/auth';
 
 interface DashboardTopbarProps {
   isPublicMode: boolean;
@@ -118,16 +117,12 @@ export function DashboardTopbar({
           </button>
 
           {profile ? (
-            <form action={signOutAction}>
-              <button
-                type="submit"
-                title={`Signed in as ${profile.fullName}`}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 text-xs font-semibold text-ink bg-sunken hover:bg-line border border-line rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Sign Out</span>
-              </button>
-            </form>
+            <span
+              title={`Signed in as ${profile.fullName}`}
+              className="hidden sm:inline-flex items-center min-h-[34px] px-3 rounded-full text-xs font-semibold text-ink bg-sunken border border-line whitespace-nowrap"
+            >
+              {profile.role.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}
+            </span>
           ) : (
             <Link
               href="/login"

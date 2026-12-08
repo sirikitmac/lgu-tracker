@@ -15,12 +15,30 @@ import {
   LogOut,
   Home,
   X,
+  Inbox,
+  ClipboardList,
+  Users,
+  UserCircle,
+  ListChecks,
 } from 'lucide-react';
+import { workspaceNav, type NavIcon } from '@/lib/nav/workspaceNav';
 import { DashboardSectionId, ProjectCategory } from '@/types/project';
 import { PROJECT_CATEGORIES } from '@/data/sampleProjects';
 import { useCurrentProfile } from '@/lib/auth/CurrentProfileContext';
 import { STAFF_ROLES } from '@/types/auth';
 import { signOutAction } from '@/lib/actions/auth';
+
+const WORKSPACE_ICONS: Record<NavIcon, React.ComponentType<{ className?: string }>> = {
+  inbox: Inbox,
+  reports: ClipboardList,
+  projects: FolderKanban,
+  map: MapPin,
+  insights: LayoutDashboard,
+  workspace: LayoutDashboard,
+  queue: ListChecks,
+  users: Users,
+  profile: UserCircle,
+};
 
 /** "planning_officer" -> "Planning Officer" */
 function formatRoleLabel(role: string): string {
@@ -125,6 +143,16 @@ export function DashboardSidebar({
 
   const visibleNavItems = navItems.filter((item) => !item.staffOnly || isStaff);
 
+  // Pages outside the dashboard (inbox, report queue, users and roles...). Only decides what to show;
+  // every page checks the role again on the server.
+  const accountGroups = profile
+    ? workspaceNav(profile.role)
+        .filter((group) => group.id !== 'explore')
+        .map((group) => ({ ...group, items: group.items.filter((item) => item.id !== 'workspace') }))
+        .filter((group) => group.items.length > 0)
+    : [];
+  const showSectors = activeSection === 'overview' || activeSection === 'projects';
+
   const handleNavClick = (item: (typeof navItems)[number]) => {
     onCloseMobile();
 
@@ -202,7 +230,30 @@ export function DashboardSidebar({
           </nav>
         </div>
 
-        {/* Sector Quick Filters */}
+        {accountGroups.map((group) => (
+          <div key={group.id}>
+            <p className="px-3 text-xs font-semibold text-slate-400 tracking-wide mb-2">{group.label}</p>
+            <nav aria-label={group.label} className="space-y-1">
+              {group.items.map((item) => {
+                const Icon = WORKSPACE_ICONS[item.icon];
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    onClick={onCloseMobile}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-white/10 hover:text-white transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#F59E0B]"
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
+        ))}
+
+        {/* Sector Quick Filters (only where they filter something) */}
+        {showSectors && (
         <div>
           <div className="flex items-center justify-between px-3 mb-2">
             <p className="text-xs font-semibold text-slate-400 tracking-wide">
@@ -256,6 +307,7 @@ export function DashboardSidebar({
             })}
           </div>
         </div>
+        )}
       </div>
 
       {/* Footer / Access Context */}
