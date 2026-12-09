@@ -14,7 +14,7 @@ import {
   formatPHP,
   PROJECT_CATEGORIES,
 } from '@/data/sampleProjects';
-import { fetchLGUProjects, isSupabaseConfigured } from '@/lib/supabase/client';
+import { fetchLGUProjects, isSupabaseConfigured, type ProjectsDataResult } from '@/lib/supabase/client';
 import { DashboardSidebar } from '@/components/dashboard/DashboardSidebar';
 import { DashboardTopbar } from '@/components/dashboard/DashboardTopbar';
 import { SummaryCards } from '@/components/dashboard/SummaryCards';
@@ -65,7 +65,7 @@ function WorkspaceSkeleton() {
   );
 }
 
-function DashboardContent() {
+function DashboardContent({ initialData }: { initialData?: ProjectsDataResult }) {
   const searchParams = useSearchParams();
   const initialModeParam = searchParams.get('mode');
   const initialSectionParam = searchParams.get('section');
@@ -102,10 +102,11 @@ function DashboardContent() {
   // Live project data from Supabase (RLS-filtered for the current session).
   // Starts empty/loading rather than pre-seeded with sample data, so the
   // bundled demo dataset is never shown without the disclosure banner below.
-  const [projects, setProjects] = useState<LGUProject[]>([]);
-  const [isSampleData, setIsSampleData] = useState(false);
-  const [isLoadingData, setIsLoadingData] = useState(true);
-  const [dataError, setDataError] = useState<string | undefined>(undefined);
+  // The server hands over the first load; the browser only refetches after a save (reload > 0).
+  const [projects, setProjects] = useState<LGUProject[]>(initialData?.projects ?? []);
+  const [isSampleData, setIsSampleData] = useState(initialData?.isSampleData ?? false);
+  const [isLoadingData, setIsLoadingData] = useState(!initialData);
+  const [dataError, setDataError] = useState<string | undefined>(initialData?.errorMessage);
   // Adding and editing projects by hand (LGU staff). `reload` refetches the list after a save.
   const profile = useCurrentProfile();
   const mayEditProjects = profile !== null && canEditProjects(profile.role);
@@ -114,6 +115,7 @@ function DashboardContent() {
 
   useEffect(() => {
     let active = true;
+    if (reload === 0 && initialData) return; // already loaded on the server
     if (reload === 0) setIsLoadingData(true);
     fetchLGUProjects()
       .then((result) => {
@@ -491,7 +493,7 @@ function DashboardContent() {
   );
 }
 
-export function DashboardOverview() {
+export function DashboardOverview({ initialData }: { initialData?: ProjectsDataResult }) {
   return (
     <Suspense
       fallback={
@@ -500,7 +502,7 @@ export function DashboardOverview() {
         </div>
       }
     >
-      <DashboardContent />
+      <DashboardContent initialData={initialData} />
     </Suspense>
   );
 }

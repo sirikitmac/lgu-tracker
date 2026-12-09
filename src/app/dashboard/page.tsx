@@ -6,6 +6,7 @@ import { DashboardOverview } from '@/components/dashboard/DashboardOverview';
 import { getCurrentProfile } from '@/lib/auth/authorize';
 import { signOutAction } from '@/lib/actions/auth';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
+import { fetchLGUProjectsOnServer } from '@/lib/supabase/projects.server';
 import { STAFF_ROLES } from '@/types/auth';
 
 export const metadata: Metadata = {
@@ -38,7 +39,8 @@ export default async function DashboardPage({
     if (!STAFF_ROLES.includes(profile.role)) return <StaffOnly name={profile.fullName} />;
   }
 
-  return <DashboardOverview />;
+  const initialData = await fetchLGUProjectsOnServer();
+  return <DashboardOverview initialData={initialData} />;
 }
 
 function StaffOnly({ name }: { name: string }) {
