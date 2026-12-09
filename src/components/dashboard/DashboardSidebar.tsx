@@ -144,13 +144,6 @@ export function DashboardSidebar({
       icon: FileSpreadsheet,
       staffOnly: true,
     },
-    {
-      id: 'transparency',
-      label: 'Public Transparency',
-      href: '/dashboard?mode=public',
-      icon: Globe,
-      staffOnly: false,
-    },
   ];
 
   const visibleNavItems = navItems.filter((item) => !item.staffOnly || isStaff);
