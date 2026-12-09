@@ -119,7 +119,7 @@ const FILTER_LABELS: Record<(typeof FILTER_KEYS)[number], string> = {
   agency: 'Agency', region: 'Region', province: 'Province', municipality: 'City / municipality', category: 'Category',
   sector: 'DILG category', status: 'Status', office: 'Office', contractor: 'Contractor', source: 'Source',
 };
-const AGENCY_OPTIONS = [['', 'All'], ['DPWH', 'DPWH'], ['DILG', 'DILG']] as const;
+const AGENCY_OPTIONS = [['', 'All'], ['DPWH', 'DPWH'], ['DILG', 'DILG'], ['LGU', 'LGU-added']] as const;
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -221,7 +221,7 @@ export function DpwhDirectory({ initial, showSummary = false }: { initial?: Dire
 
   // DILG regions (nationwide) for the region filter, and the selected region's DILG provinces.
   // Raw SubayBAYAN labels are mapped to the directory's ("REGION X - ..." -> "Region X").
-  const includesDilg = filters.agency !== 'DPWH';
+  const includesDilg = filters.agency !== 'DPWH' && filters.agency !== 'LGU';
   const [dilgRegions, setDilgRegions] = useState<Map<string, string>>(new Map());
   const [dilgProvinces, setDilgProvinces] = useState<string[]>([]);
   useEffect(() => {
@@ -350,7 +350,7 @@ export function DpwhDirectory({ initial, showSummary = false }: { initial?: Dire
       // Agency and source go together: DPWH = contracts or NEP 2027, DILG = Locally Funded or LIME 20% DF.
       if (patch.agency !== undefined && patch.agency !== prev.agency) {
         if (next.source && next.agency && agencyOf(next.source) !== next.agency) next.source = '';
-        if (next.agency === 'DPWH') next.sector = '';
+        if (next.agency === 'DPWH' || next.agency === 'LGU') next.sector = '';
         if (next.agency === 'DILG') {
           next.category = '';
           next.office = '';

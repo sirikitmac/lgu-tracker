@@ -103,7 +103,7 @@ export function parseDirectoryQuery(params: URLSearchParams): { ok: true; query:
   const sector = params.get('sector');
   if (sector) {
     if (!isSubaybayanCategory(sector)) return { ok: false, error: 'Unknown DILG category.' };
-    if (query.agency === 'DPWH' || (query.source && agencyOf(query.source) !== 'DILG')) {
+    if (query.agency === 'DPWH' || query.agency === 'LGU' || (query.source && agencyOf(query.source) !== 'DILG')) {
       return { ok: false, error: 'The DILG category filter applies to DILG records only.' };
     }
     query.sector = sector;
