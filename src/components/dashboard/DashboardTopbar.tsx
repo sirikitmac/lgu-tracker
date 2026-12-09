@@ -2,19 +2,18 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Menu, Globe, ShieldCheck } from 'lucide-react';
+import { Menu, Globe } from 'lucide-react';
 import { useCurrentProfile } from '@/lib/auth/CurrentProfileContext';
 
 interface DashboardTopbarProps {
-  isPublicMode: boolean;
-  onToggleMode: (publicMode: boolean) => void;
+  /** No longer used: the public site is a separate page, linked from the top bar. */
+  isPublicMode?: boolean;
+  onToggleMode?: (publicMode: boolean) => void;
   onOpenMobileSidebar: () => void;
   activeSectionLabel: string;
 }
 
 export function DashboardTopbar({
-  isPublicMode,
-  onToggleMode,
   onOpenMobileSidebar,
   activeSectionLabel,
 }: DashboardTopbarProps) {
@@ -58,63 +57,16 @@ export function DashboardTopbar({
 
         {/* Right: Mode Switcher + LGU Sign In action */}
         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-          {/* Desktop/Tablet Segmented Mode Switcher */}
-          <div
-            role="group"
-            aria-label="Workspace View Mode"
-            className="hidden md:flex items-center bg-sunken p-1 rounded-lg border border-line"
+          {/* One link to the public site (a different area: no sign-in, read-only). */}
+          <Link
+            href="/projects"
+            title="Open the public Projects directory, as visitors see it"
+            className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold text-ink bg-sunken hover:bg-line border border-line transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
           >
-            <button
-              type="button"
-              onClick={() => onToggleMode(true)}
-              aria-pressed={isPublicMode}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                isPublicMode
-                  ? 'bg-surface text-ink border border-line'
-                  : 'text-muted hover:text-ink'
-              }`}
-            >
-              <Globe className="w-3.5 h-3.5 text-accent-ink" />
-              <span>Public Transparency</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onToggleMode(false)}
-              aria-pressed={!isPublicMode}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                !isPublicMode
-                  ? 'bg-surface text-ink border border-line'
-                  : 'text-muted hover:text-ink'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-[#F59E0B]" />
-              <span>LGU Monitoring View</span>
-            </button>
-          </div>
-
-          {/* Compact Mode Toggle on Narrow Screens */}
-          <button
-            type="button"
-            onClick={() => onToggleMode(!isPublicMode)}
-            title={
-              isPublicMode
-                ? 'Switch to LGU Monitoring View'
-                : 'Switch to Public Transparency Mode'
-            }
-            className="md:hidden inline-flex items-center gap-1.5 min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-semibold text-ink bg-sunken hover:bg-line border border-line transition-colors whitespace-nowrap"
-          >
-            {isPublicMode ? (
-              <>
-                <Globe className="w-3.5 h-3.5 text-accent-ink" />
-                <span>Public</span>
-              </>
-            ) : (
-              <>
-                <ShieldCheck className="w-3.5 h-3.5 text-[#F59E0B]" />
-                <span>Staff View</span>
-              </>
-            )}
-          </button>
+            <Globe className="w-3.5 h-3.5 text-accent-ink" />
+            <span className="hidden sm:inline">View public site</span>
+            <span className="sm:hidden">Public</span>
+          </Link>
 
           {profile ? (
             <span
