@@ -58,6 +58,7 @@ export async function getDirectoryOverview(supabase: BpSupabase): Promise<BpResu
       .maybeSingle(),
     ...others.map((source) => {
       const dataset = subaybayanDataset(source);
+      if (source === 'lgu_manual') return table(supabase, 'projects').select('id', { count: 'exact', head: true }).eq('visibility', 'published');
       return dataset
         ? table(supabase, 'subaybayan_projects').select('id', { count: 'exact', head: true }).eq('source_dataset', dataset)
         : table(supabase, 'infrastructure_projects').select('source_id', { count: 'exact', head: true }).eq('source', source);

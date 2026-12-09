@@ -33,6 +33,13 @@ export const PROJECT_SOURCES = {
     datasetUrl: 'https://subaybayan.dilg.gov.ph/rbme/projects/index?type=rlip',
     license: 'Public government records (DILG); retrieved Oct 31, 2026',
   },
+  lgu_manual: {
+    label: 'Added by LGU',
+    description: 'Projects added and published by LGU staff on the monitoring workspace',
+    dataset: 'LGU Tracker · projects added by LGU staff',
+    datasetUrl: '/projects?source=lgu_manual',
+    license: 'Entered by LGU staff; as published, not independently verified',
+  },
 } as const;
 
 export type ProjectSource = keyof typeof PROJECT_SOURCES;
@@ -43,26 +50,29 @@ export function isProjectSource(value: string | null | undefined): value is Proj
 }
 
 /** The `agency` column of public.project_directory. */
-export const PROJECT_AGENCIES = ['DPWH', 'DILG'] as const;
+export const PROJECT_AGENCIES = ['DPWH', 'DILG', 'LGU'] as const;
 export type ProjectAgency = (typeof PROJECT_AGENCIES)[number];
 
 export const AGENCY_SOURCES: Record<ProjectAgency, readonly ProjectSource[]> = {
   DPWH: ['dpwh_contracts', 'dpwh_nep_2027'],
   DILG: ['subaybayan_lgsf', 'subaybayan_rlip'],
+  LGU: ['lgu_manual'],
 };
 
 /** What each agency filter covers, for the directory's scope line. */
 export const AGENCY_SCOPE: Record<ProjectAgency, string> = {
   DPWH: 'DPWH contracts and DPWH NEP 2027 proposals',
   DILG: 'DILG SubayBAYAN (Locally Funded and LIME 20% DF)',
+  LGU: 'Projects added by LGU staff',
 };
 
 export function isProjectAgency(value: string | null | undefined): value is ProjectAgency {
-  return value === 'DPWH' || value === 'DILG';
+  return value === 'DPWH' || value === 'DILG' || value === 'LGU';
 }
 
 export function agencyOf(source: string): ProjectAgency | null {
   if (!isProjectSource(source)) return null;
+  if (source === 'lgu_manual') return 'LGU';
   return AGENCY_SOURCES.DILG.includes(source) ? 'DILG' : 'DPWH';
 }
 

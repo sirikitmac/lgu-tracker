@@ -28,7 +28,7 @@ export default async function PublicProjectsPage({ searchParams }: PageProps<'/p
   const rawSource = first(params.source);
   const source = isProjectSource(rawSource) && (!agency || agencyOf(rawSource) === agency) ? rawSource : '';
   const rawSector = first(params.sector);
-  const sector = isSubaybayanCategory(rawSector) && agency !== 'DPWH' && (!source || agencyOf(source) === 'DILG') ? rawSector : '';
+  const sector = isSubaybayanCategory(rawSector) && agency !== 'DPWH' && agency !== 'LGU' && (!source || agencyOf(source) === 'DILG') ? rawSector : '';
 
   return (
     <>

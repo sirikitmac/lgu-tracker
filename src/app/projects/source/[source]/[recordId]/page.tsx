@@ -50,6 +50,63 @@ async function DilgRecord({ dataset, recordId, back }: { dataset: 'lgsf' | 'rlip
   );
 }
 
+/** A project added by LGU staff: read from public.projects, which only shows published ones to the public. */
+async function LguRecord({ recordId, back }: { recordId: string; back: React.ReactNode }) {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = supabase
+    ? await supabase
+        .from('projects')
+        .select('id, reference_code, title, description, status, visibility, barangay, municipality, region, implementing_office, contractor_or_partner, allocated_budget, disbursed_budget, progress_percentage, start_date, target_completion_date, actual_completion_date, published_at')
+        .eq('id', recordId)
+        .eq('visibility', 'published')
+        .maybeSingle()
+    : { data: null, error: { message: 'not configured' } };
+  if (!error && !data) notFound();
+  if (error || !data) {
+    return (
+      <>
+        {back}
+        <div role="alert" className="flex items-start gap-2 p-4 rounded-card border border-danger-line bg-danger-soft text-sm text-danger-ink">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          Could not load this project. Please try again later.
+        </div>
+      </>
+    );
+  }
+  const p = data as Record<string, string | number | null>;
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v : null);
+  const where = [str(p.barangay), str(p.municipality), str(p.region)].filter(Boolean).join(', ');
+  return (
+    <>
+      {back}
+      <header className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-semibold tabular-nums text-subtle">{String(p.reference_code)}</span>
+          <span className="inline-flex items-center h-6 px-2 rounded-full bg-sunken font-medium text-subtle">Source: Added by LGU</span>
+        </div>
+        <h1 className="max-w-4xl text-xl sm:text-[26px] font-semibold tracking-tight text-ink leading-[1.2]">{String(p.title)}</h1>
+        <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted">
+          <span>{where || 'Location not reported'}</span>
+          <span>Allocated budget <strong className="text-ink tabular-nums">{formatPeso(Number(p.allocated_budget))}</strong></span>
+          <span>Progress <strong className="text-ink tabular-nums">{Number(p.progress_percentage)}%</strong></span>
+        </div>
+      </header>
+      <div className="bg-surface border border-line rounded-card p-5 sm:p-8 space-y-6">
+        {str(p.description) && <p className="text-sm text-ink leading-relaxed whitespace-pre-line">{String(p.description)}</p>}
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <Field label="Status">{String(p.status).replace(/_/g, ' ')}</Field>
+          <Field label="Implementing office">{str(p.implementing_office)}</Field>
+          <Field label="Contractor or partner">{str(p.contractor_or_partner)}</Field>
+          <Field label="Disbursed">{formatPeso(Number(p.disbursed_budget))}</Field>
+          <Field label="Start date">{formatDate(str(p.start_date))}</Field>
+          <Field label="Target completion">{formatDate(str(p.target_completion_date))}</Field>
+        </dl>
+        <p className="text-xs text-muted">Entered by LGU staff and published on LGU Tracker. As published, not independently verified.</p>
+      </div>
+    </>
+  );
+}
+
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
@@ -71,6 +128,7 @@ export default async function SourceProjectPage({ params }: PageProps<'/projects
   );
   const dataset = subaybayanDataset(source);
   if (dataset) return <DilgRecord dataset={dataset} recordId={recordId} back={back} />;
+  if (source === 'lgu_manual') return <LguRecord recordId={recordId} back={back} />;
 
   const supabase = await createSupabaseServerClient();
   const { data, error } = supabase
