@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 import { LguMark } from '@/components/layout/Navbar';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -39,6 +39,18 @@ const WORKSPACE_ICONS: Record<NavIcon, React.ComponentType<{ className?: string 
   users: Users,
   profile: UserCircle,
 };
+
+/** A small spinner that shows while the link it sits in is loading its page. */
+function PendingSpinner() {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className="ml-auto h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-white/25 border-t-[#F59E0B]"
+    />
+  );
+}
 
 /** "planning_officer" -> "Planning Officer" */
 function formatRoleLabel(role: string): string {
@@ -210,17 +222,34 @@ export function DashboardSidebar({
                 (item.id === 'map' && isMapRoute) ||
                 (!isMapRoute && activeSection === item.id);
 
-              return (
+              const cls = `w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-[#F59E0B] ${
+                isActive
+                  ? 'bg-white/10 text-white ring-1 ring-inset ring-white/15'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
+              }`;
+              const isRoute = item.id === 'map' || item.id === 'dpwh' || isMapRoute || !onSelectSection;
+
+              // Pages are real links, so Next prefetches them as they scroll into view and
+              // they open instantly; sections inside this page just switch state.
+              return isRoute ? (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  onClick={onCloseMobile}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={cls}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                  <PendingSpinner />
+                </Link>
+              ) : (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => handleNavClick(item)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-[#F59E0B] ${
-                    isActive
-                      ? 'bg-white/10 text-white ring-1 ring-inset ring-white/15'
-                      : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                  }`}
+                  className={cls}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
                   <span className="truncate">{item.label}</span>
@@ -245,6 +274,7 @@ export function DashboardSidebar({
                   >
                     <Icon className="w-4 h-4 shrink-0" />
                     <span className="truncate">{item.label}</span>
+                    <PendingSpinner />
                   </Link>
                 );
               })}
